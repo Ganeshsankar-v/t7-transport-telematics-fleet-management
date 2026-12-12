@@ -7,7 +7,7 @@
 ## Config
 
 ```yaml
-delivery_mode: solo   # team | solo
+delivery_mode: team   # team | solo
 ```
 
 ## What each mode means

@@ -62,7 +62,21 @@
       "mcp__filesystem__create_directory",
       "mcp__filesystem__move_file",
       "mcp__filesystem__copy_file",
-      "mcp__playwright__browser_run_code_unsafe"
+      "mcp__playwright__browser_run_code_unsafe",
+      "Edit(/.claude/rules/**)",
+      "Edit(/.claude/skills/**)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/docs/templates/**)",
+      "Edit(/scripts/**)",
+      "Edit(/ai/**)",
+      "Edit(/mcp/**)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/.github/ISSUE_TEMPLATE/**)",
+      "Edit(/.github/PULL_REQUEST_TEMPLATE/**)",
+      "Edit(/.github/CODEOWNERS)",
+      "Edit(/.pod/base-manifest.json)",
+      "Edit(/BASE_CHANGELOG.md)"
     ],
     "ask": [
       "Bash(git push --force-with-lease:*)",
@@ -300,5 +314,6 @@
         ]
       }
     ]
-  }
+  },
+  "$pod-base-lock": "permissions.deny for base-owned files added by base-sync.mjs (base v0.1.0). Edit base files in POD-Base, not here."
 }

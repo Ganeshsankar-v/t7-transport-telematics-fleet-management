@@ -1,0 +1,95 @@
+{
+  "signoffId": "T7-WEB-SIGNOFF",
+  "status": "Approved",
+  "approvedBy": "Demo BA",
+  "approvedRole": "BA",
+  "approvedAt": "2026-12-12",
+  "source": "POD Onboarding app",
+  "evidence": "All 12 documents approved in the onboarding app; last: Team Creation v3",
+  "documents": [
+    {
+      "doc": "REQ",
+      "title": "Requirements",
+      "version": 4,
+      "path": "docs/roles/ra/requirements/requirement-register.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "CUD",
+      "title": "Understanding Document",
+      "version": 3,
+      "path": "docs/roles/ba/understanding/understanding-document.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "HLD",
+      "title": "High Level Design",
+      "version": 2,
+      "path": "docs/roles/sa/architecture/hld.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "SCOPE",
+      "title": "Scope Document",
+      "version": 2,
+      "path": "docs/roles/ba/scope/scope-document.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "PROPOSAL",
+      "title": "Proposal",
+      "version": 1,
+      "path": "docs/roles/ba/proposal/proposal.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "LLD",
+      "title": "Low Level Design",
+      "version": 2,
+      "path": "docs/roles/sa/architecture/lld.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "STORY",
+      "title": "User Stories",
+      "version": 1,
+      "path": "docs/roles/ba/scope/user-stories.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "TESTCASE",
+      "title": "Test Cases",
+      "version": 1,
+      "path": "docs/roles/qa/test-cases/test-cases.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "UIDESIGN",
+      "title": "UI Design",
+      "version": 1,
+      "path": "docs/roles/ux/ui-ux/design-specification.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "TCFREEZE",
+      "title": "Test Case Update & Freeze",
+      "version": 2,
+      "path": "docs/roles/qa/test-cases/test-cases-frozen.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "SPRINT",
+      "title": "Sprint Plan & Milestones",
+      "version": 2,
+      "path": "docs/roles/pm/sprint/sprint-plan.md",
+      "approvedOn": "2026-12-12"
+    },
+    {
+      "doc": "TEAM",
+      "title": "Team Creation",
+      "version": 3,
+      "path": "docs/roles/pm/team-allocation.md",
+      "approvedOn": "2026-12-12"
+    }
+  ]
+}

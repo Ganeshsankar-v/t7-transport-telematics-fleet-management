@@ -7,14 +7,14 @@ The `{{...}}` placeholders below are filled in by the `project-initialization` s
 
 | Field | Value |
 |---|---|
-| Client | TamilZorous (internal) |
-| Project | AI Software Delivery Orchestrator |
-| Project code (ID prefix) | SDLC |
+| Client | Mohan |
+| Project | Transport Telematics & Fleet Management |
+| Project code (ID prefix) | T7 |
 | Database | PostgreSQL |
-| Task tracker | docs/sprint/TASK_BOARD.md |
-| Environments | local, staging, production |
+| Task tracker | TZ Workspace (OpenProject) (t7) |
+| Environments | dev, staging, production |
 | Hosting | AWS |
-| Integration branch | {{dev \| develop}} |
+| Integration branch | develop |
 | Delivery mode | Set in `docs/governance/PROJECT_CONFIG.md` (`team` \| `solo`) |
 
 > **Delivery mode** is configured once in `docs/governance/PROJECT_CONFIG.md` — the single source of truth. `team` (default) is the full ten-role model with separation of duties enforced; `solo` lets one operator hold every role and check their own work. Client approvals (requirements, scope, and production release), honesty in verification, the secrets rules and the full audit trail apply in both modes.

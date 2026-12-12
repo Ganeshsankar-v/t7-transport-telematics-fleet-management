@@ -6,23 +6,23 @@
 
 | Field | Value |
 |---|---|
-| Project | AI Software Delivery Orchestrator (SDLC) |
-| Current stage | **Web Sign-off: NOT YET PASSED** |
+| Project | Transport Telematics & Fleet Management (T7) |
+| Current stage | **Web Sign-off: PASSED** — next: OPS repo setup sign-off (Q-001) |
 | Active increment(s) | — |
-| Build authorized for | — (nothing may be built until Web Sign-off is validated and the sprint plan + OPS repo setup are approved for an increment) |
-| Last updated | {{YYYY-MM-DD}} by BA |
+| Build authorized for | Sprint plan approved 2026-12-12; build starts once OPS records the repo setup sign-off in APPROVALS_LOG.md (Q-001) |
+| Last updated | 2026-12-12 by BA (onboarding app) |
 
 ## Delivery readiness
 
 | Milestone | Status | Approved on | Approval ref (APPROVALS_LOG row) |
 |---|---|---|---|
-| Web Sign-off | Not started | | |
-| Requirements baselined | Not started | | |
-| Scope approved | Not started | | |
-| Design approved | Not started | | |
-| Plan approved — build authorized | Not started | | |
-| Verified | Not started | | |
-| Released | Not started | | |
+| Web Sign-off | Approved | 2026-12-12 | APPROVALS_LOG 2026-12-12 |
+| Requirements baselined | Approved | 2026-12-12 | APPROVALS_LOG 2026-12-12 |
+| Scope approved | Approved | 2026-12-12 | APPROVALS_LOG 2026-12-12 |
+| Design approved | Approved | 2026-12-12 | APPROVALS_LOG 2026-12-12 |
+| Plan approved — build authorized | Approved | 2026-12-12 | APPROVALS_LOG 2026-12-12 |
+| Verified | Not started |  |  |
+| Released | Not started |  |  |
 
 Engineering build is tracked per task on `docs/sprint/TASK_BOARD.md`. For multi-increment projects, copy the design-to-release milestone rows once per increment (for example, "Design approved — Increment 1: Onboarding").
 
@@ -32,18 +32,21 @@ Roles may work only against artefacts listed here with status `Approved` (receiv
 
 | Artefact | Path | Version | Status | Approved on |
 |---|---|---|---|---|
-| Web Sign-off | docs/governance/WEB_SIGNOFF.json | — | — | |
-| Final Scope | docs/roles/ba/scope/scope-document.md | — | — | |
-| Acceptance criteria | docs/roles/ba/scope/scope-document.md | — | — | |
-| BRD | docs/roles/ra/requirements/brd.md | — | — | |
-| FRD | docs/roles/ra/requirements/frd.md | — | — | |
-| SRS | docs/roles/sa/architecture/srs.md | — | — | |
-| HLD | docs/roles/sa/architecture/hld.md | — | — | |
-| LLD | docs/roles/sa/architecture/lld.md | — | — | |
-| Database design | docs/roles/sa/architecture/database-design.md | — | — | |
-| API contract | docs/roles/sa/architecture/openapi.yaml + api-specification.md | — | — | |
-| Application flow | docs/roles/sa/architecture/application-flow.md | — | — | |
-| UI/UX design spec (+ Figma file link) | docs/roles/ux/ui-ux/design-specification.md | — | — | |
-| RTM | docs/roles/qa/test-cases/rtm.md | — | — | |
-| Sprint plan | docs/roles/pm/sprint/sprint-plan.md | — | — | |
-| Test case baseline | docs/roles/qa/test-cases/test-cases.md | — | — | |
+| Web Sign-off | docs/governance/WEB_SIGNOFF.json | v1 | Approved | 2026-12-12 |
+| Final Scope | docs/roles/ba/scope/scope-document.md | v2 | Approved | 2026-12-12 |
+| Acceptance criteria | docs/roles/ba/scope/user-stories.md | v1 | Approved | 2026-12-12 |
+| BRD | docs/roles/ra/requirements/requirement-register.md | v4 | Approved | 2026-12-12 |
+| FRD | docs/roles/ba/understanding/understanding-document.md | v3 | Approved | 2026-12-12 |
+| SRS | docs/roles/ba/scope/user-stories.md | v1 | Approved | 2026-12-12 |
+| HLD | docs/roles/sa/architecture/hld.md | v2 | Approved | 2026-12-12 |
+| LLD | docs/roles/sa/architecture/lld.md | v2 | Approved | 2026-12-12 |
+| Database design | docs/roles/sa/architecture/lld.md | v2 | Approved | 2026-12-12 |
+| API contract | docs/roles/sa/architecture/lld.md | v2 | Approved | 2026-12-12 |
+| Application flow | docs/roles/sa/architecture/hld.md | v2 | Approved | 2026-12-12 |
+| UI/UX design spec (+ Figma file link) | docs/roles/ux/ui-ux/design-specification.md | v1 | Approved | 2026-12-12 |
+| RTM | docs/roles/qa/test-cases/test-cases-frozen.md | v2 | Approved | 2026-12-12 |
+| Sprint plan | docs/roles/pm/sprint/sprint-plan.md | v2 | Approved | 2026-12-12 |
+| Test case baseline | docs/roles/qa/test-cases/test-cases-frozen.md | v2 | Approved | 2026-12-12 |
+| Proposal | docs/roles/ba/proposal/proposal.md | v1 | Approved | 2026-12-12 |
+| Test cases | docs/roles/qa/test-cases/test-cases.md | v1 | Approved | 2026-12-12 |
+| Team allocation | docs/roles/pm/team-allocation.md | v3 | Approved | 2026-12-12 |

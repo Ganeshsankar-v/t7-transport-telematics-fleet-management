@@ -7,9 +7,9 @@
 | Field | Value |
 |---|---|
 | Project | Transport Telematics & Fleet Management (T7) |
-| Current stage | **Web Sign-off: PASSED** — next: OPS repo setup sign-off (Q-001) |
+| Current stage | **Build authorized** — Web Sign-off passed; OPS repo setup sign-off recorded 2026-12-12 (Q-001 closed) |
 | Active increment(s) | — |
-| Build authorized for | Sprint plan approved 2026-12-12; build starts once OPS records the repo setup sign-off in APPROVALS_LOG.md (Q-001) |
+| Build authorized for | Sprint Plan & Milestones v2 (approved 2026-12-12); repo protected, OPS sign-off in APPROVALS_LOG 2026-12-12 |
 | Last updated | 2026-12-12 by BA (onboarding app) |
 
 ## Delivery readiness

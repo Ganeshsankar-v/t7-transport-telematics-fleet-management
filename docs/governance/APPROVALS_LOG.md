@@ -34,3 +34,4 @@
 | 2026-12-12 | Team Creation v2 | BA | Demo BA | Approved | Super admin final approval. |
 | 2026-12-12 | Team Creation v3 | BA | Demo BA | Approved | Super admin final approval. |
 | 2026-12-12 | Web Sign-off | BA | Demo BA | Approved | All 12 documents approved in the onboarding app; last: Team Creation v3 |
+| 2026-12-12 | OPS repo setup sign-off | OPS | Ganeshsankar V | Approved | Ruleset "protected-branches" (id 29360669) active on main, develop, release/*; read back via gh api rules/branches (output attached to PR #<n>) |

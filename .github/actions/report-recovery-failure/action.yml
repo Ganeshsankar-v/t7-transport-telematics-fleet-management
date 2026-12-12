@@ -1,0 +1,110 @@
+# Composite action: report a CI/CD or deploy failure to the failure-recovery
+# orchestrator (ADR-003, request §3 "use GitHub Actions events ... for external
+# CI/CD failures"). It POSTs one idempotent event to the backend recovery
+# ingress (`POST /api/v1/recovery/failures`, service-to-service auth).
+#
+# Design notes:
+#  - OPT-IN. The caller gates the step/job on `vars.RECOVERY_INGEST_ENABLED`.
+#    This action ALSO no-ops when the URL or token input is empty, so a project
+#    that has not wired the backend never fails CI on account of recovery.
+#  - BEST-EFFORT. A failed or unreachable callback never fails the workflow
+#    (the real gate is CI itself, which has already failed when this runs). The
+#    curl is bounded and its non-2xx/again errors are swallowed with a notice.
+#  - IDEMPOTENT. `event-id` is deterministic (built by the caller from
+#    repo+run+attempt+job), so a re-run or replay dedupes on the backend's
+#    unique event_id index — no second recovery is ever started.
+#  - The token is passed via env and never echoed; only the HTTP status is
+#    logged (request §7 "never expose secrets").
+name: Report recovery failure
+description: >-
+  Notify the failure-recovery orchestrator of a CI/CD or deploy failure
+  (idempotent, best-effort, opt-in).
+
+inputs:
+  recovery-url:
+    description: Base URL of the recovery API (e.g. https://api.example.com). Empty = skip.
+    required: false
+    default: ''
+  service-token:
+    description: Service token for x-service-token. Empty = skip.
+    required: false
+    default: ''
+  event-id:
+    description: Deterministic, unique dedupe key for this failure.
+    required: true
+  source:
+    description: "Failure origin: ci | local | deploy | health."
+    required: true
+  failure-type:
+    description: >-
+      Coarse failure class the backend records at ingress: docker_build |
+      dependency | compile | unit_test | integration | security | ci_cd |
+      deployment | health_check. Stage-1 RCA refines the specifics from logs.
+    required: true
+  project-id:
+    description: Resolved project UUID, if the caller knows it. Optional.
+    required: false
+    default: ''
+  summary:
+    description: Short human-readable failure summary (data only, not executed).
+    required: false
+    default: ''
+  detail-json:
+    description: Optional compact JSON object with structured evidence (run url, counts).
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Report failure to recovery orchestrator
+      shell: bash
+      env:
+        RECOVERY_URL: ${{ inputs.recovery-url }}
+        SERVICE_TOKEN: ${{ inputs.service-token }}
+        EVENT_ID: ${{ inputs.event-id }}
+        SOURCE: ${{ inputs.source }}
+        FAILURE_TYPE: ${{ inputs.failure-type }}
+        PROJECT_ID: ${{ inputs.project-id }}
+        SUMMARY: ${{ inputs.summary }}
+        DETAIL_JSON: ${{ inputs.detail-json }}
+      run: |
+        set -euo pipefail
+        if [ -z "${RECOVERY_URL}" ] || [ -z "${SERVICE_TOKEN}" ]; then
+          echo "::notice::recovery ingress not configured (url/token empty) - skipping failure report"
+          exit 0
+        fi
+
+        # Build the JSON body with jq so all values are safely escaped (the
+        # summary/detail are untrusted log-derived text). Omit optional fields
+        # that are empty; parse detail-json as an object or drop it if invalid.
+        body=$(
+          RECOVERY_URL='' SERVICE_TOKEN='' jq -nc \
+            --arg eventId   "$EVENT_ID" \
+            --arg source    "$SOURCE" \
+            --arg failureType "$FAILURE_TYPE" \
+            --arg projectId "$PROJECT_ID" \
+            --arg summary   "$SUMMARY" \
+            --arg detail    "$DETAIL_JSON" \
+            '{
+               eventId: $eventId,
+               source: $source,
+               failureType: $failureType
+             }
+             + (if $projectId != "" then {projectId: $projectId} else {} end)
+             + (if $summary   != "" then {summary: ($summary[0:4000])} else {} end)
+             + (($detail | try fromjson catch null) as $d
+                | if ($d | type) == "object" then {detail: $d} else {} end)'
+        )
+
+        code=$(curl --silent --show-error --max-time 10 --retry 2 --retry-delay 2 \
+          --output /dev/null --write-out '%{http_code}' \
+          -X POST "${RECOVERY_URL%/}/api/v1/recovery/failures" \
+          -H 'content-type: application/json' \
+          -H "x-service-token: ${SERVICE_TOKEN}" \
+          --data "$body") || code="000"
+
+        case "$code" in
+          2??) echo "::notice::recovery event reported ($EVENT_ID, http $code)";;
+          *)   echo "::warning::recovery ingress returned http $code for $EVENT_ID (CI already failed; not blocking)";;
+        esac

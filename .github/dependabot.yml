@@ -1,0 +1,18 @@
+# Dependabot version updates. Owner: OPS. Security alerts are a repository setting (pipeline-setup, Procedure 1).
+# Actions are pinned to commit SHAs; Dependabot proposes new SHAs (with the version comment) as normal PRs that go
+# through review and CI like any other change.
+# Add the npm (repo root) and gradle (apps/mobile) entries when workstream 2 scaffolds the apps - Dependabot reports
+# an error for a manifest that does not exist yet.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns: ['*']

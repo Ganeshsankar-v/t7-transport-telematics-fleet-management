@@ -1,0 +1,164 @@
+.teams-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+
+.teams-overview__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.teams-card {
+  min-width: 280px;
+  flex: 1 1 280px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.teams-card__title {
+  margin: 0 0 var(--space-3);
+  font-size: 0.95rem;
+}
+
+.teams-card__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.teams-card__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.teams-card__tenant {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.teams-toolbar {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.teams-toolbar__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.teams-toolbar__field select,
+.teams-form input {
+  font: inherit;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.teams-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.teams-form__title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.teams-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.teams-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.teams-form button {
+  align-self: flex-start;
+}
+
+/* Deep-link banner (?key=AR-xxx from a Teams card) highlighting one request. */
+.teams-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.85rem;
+  background: var(--color-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+  border-radius: var(--radius);
+}
+
+.teams-chip__clear {
+  font: inherit;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Approval decision buttons (Approval Center rows). */
+.approval-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* Decision modal fields (shared label/textarea styling). */
+.decision-box__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.decision-box__field textarea {
+  font: inherit;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.decision-box__error {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-down);
+}
+
+.decision-box__actions {
+  display: flex;
+  gap: var(--space-2);
+}

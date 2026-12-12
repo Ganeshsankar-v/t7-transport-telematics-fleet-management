@@ -1,0 +1,185 @@
+# CI for the NestJS API (apps/api). Required check: ci-api.
+# Contract and setup: .claude/skills/pipeline-setup/SKILL.md · names: .github/workflows/README.md
+# Traces to: base-setup workstream 10 items 02 and 04; workstream 9 items 01, 03, 05 (scans, SEC-owned policy).
+# Integration, database and contract tests (test:e2e) and the migration check run against a throwaway
+# database container chosen per project at initialization: variables API_DATABASE and CI_DB_IMAGE (Q-007, Q-016).
+name: ci-api
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main, 'release/*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WATCH: '^(apps/api/|packages/|package\.json$|package-lock\.json$|\.nvmrc$|\.github/workflows/ci-api\.yml$)'
+        run: |
+          if [ ! -f apps/api/package.json ]; then
+            echo "::notice::apps/api is not scaffolded yet - ci-api skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$BASE" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -qE "$WATCH"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no API-related change - ci-api skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ci-api:
+    name: ci-api
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for SonarCloud new-code detection
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint --workspace apps/api
+      - name: Typecheck
+        run: npm run typecheck --workspace apps/api
+      - name: Unit tests with coverage (fails below 80% lines / 70% branches)
+        run: npm run test:cov --workspace apps/api
+      - name: Build
+        run: npm run build --workspace apps/api
+      - name: Start a throwaway test database (local container, synthetic data, credentials are not secrets)
+        env:
+          API_DATABASE: ${{ vars.API_DATABASE }}
+          CI_DB_IMAGE: ${{ vars.CI_DB_IMAGE }}
+        run: |
+          [ -n "$CI_DB_IMAGE" ] || { echo "::error::variable CI_DB_IMAGE is not set (pinned database image chosen at initialization)"; exit 1; }
+          case "$API_DATABASE" in
+            postgres)
+              docker run -d --name ci-db -p 5432:5432 -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci "$CI_DB_IMAGE" >/dev/null
+              ready() { docker exec ci-db pg_isready -U ci -d ci >/dev/null 2>&1; }
+              url="postgresql://ci:ci@localhost:5432/ci" ;;
+            mongodb)
+              docker run -d --name ci-db -p 27017:27017 "$CI_DB_IMAGE" >/dev/null
+              ready() { docker exec ci-db mongosh --quiet --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1; }
+              url="mongodb://localhost:27017/ci" ;;
+            *) echo "::error::variable API_DATABASE must be postgres or mongodb (chosen at initialization)"; exit 1 ;;
+          esac
+          for i in $(seq 1 30); do ready && break; sleep 2; done
+          ready || { echo "::error::test database did not become ready"; docker logs ci-db | tail -20; exit 1; }
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+      - name: Migration check (up, down and up again on the empty test database)
+        run: npm run migration:check --workspace apps/api
+      - name: Integration, database and API contract tests
+        run: npm run test:e2e --workspace apps/api
+      - name: Keep test reports (JUnit, coverage)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-api-${{ github.run_number }}
+          path: |
+            apps/api/reports/
+            apps/api/coverage/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Dependency audit (High and Critical)
+        run: npm audit --audit-level=high --workspace apps/api --include-workspace-root
+      - name: Docker image builds (not pushed)
+        run: docker build --file apps/api/Dockerfile --tag api:ci .
+      - name: Container scan (Trivy; Critical and High block)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: api:ci
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          exit-code: '1'
+      - name: SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: api:ci
+          format: cyclonedx
+          output: ${{ runner.temp }}/sbom-api.cdx.json
+          exit-code: '0'
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-api-${{ github.run_number }}
+          path: ${{ runner.temp }}/sbom-api.cdx.json
+          retention-days: 30
+      - name: SAST (Semgrep OSS; ERROR-severity findings block; rules from the Semgrep registry, no code uploaded)
+        env:
+          SEMGREP_VERSION: '1.188.0'
+        run: pipx run --spec "semgrep==$SEMGREP_VERSION" semgrep scan --config p/typescript --config p/owasp-top-ten --config p/secrets --config p/nodejs --severity ERROR --error --metrics=off apps/api/src
+      - name: SonarCloud scan and quality gate
+        # Fork PRs get no secrets: skip instead of failing. SonarCloud stays off until Q-006 is approved.
+        if: vars.SONARCLOUD_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: apps/api
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_API }}
+            -Dsonar.sources=src
+            -Dsonar.tests=src,test
+            -Dsonar.test.inclusions=**/*.spec.ts,**/*.e2e-spec.ts
+            -Dsonar.exclusions=**/*.spec.ts,**/*.e2e-spec.ts
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.qualitygate.wait=true
+
+  # Failure-recovery ingress (ADR-003). OPT-IN: only runs when the project has
+  # wired the backend (vars.RECOVERY_INGEST_ENABLED == 'true'); otherwise skipped
+  # so the base template stays green. Reports one idempotent event; best-effort,
+  # never changes the ci-api verdict (CI remains the authoritative gate).
+  report-failure:
+    name: report-failure
+    needs: [changes, ci-api]
+    if: ${{ always() && needs.ci-api.result == 'failure' && vars.RECOVERY_INGEST_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/report-recovery-failure
+        with:
+          recovery-url: ${{ vars.RECOVERY_API_URL }}
+          service-token: ${{ secrets.RECOVERY_SERVICE_TOKEN }}
+          project-id: ${{ vars.RECOVERY_PROJECT_ID }}
+          event-id: ci:${{ github.repository }}:${{ github.run_id }}:${{ github.run_attempt }}:ci-api
+          source: ci
+          failure-type: ci_cd
+          summary: ci-api failed on ${{ github.ref_name }} (${{ github.sha }})
+          detail-json: >-
+            {"workflow":"ci-api","ref":"${{ github.ref_name }}","sha":"${{ github.sha }}","runUrl":"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}

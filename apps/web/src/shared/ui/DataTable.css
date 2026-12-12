@@ -1,0 +1,119 @@
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.data-table th,
+.data-table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.data-table th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: 0.8rem;
+  background: var(--color-surface);
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table tbody tr:hover {
+  background: var(--color-surface-muted);
+}
+
+.data-table__row--highlight td {
+  background: var(--color-accent-soft);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+/* --- Stacked-card mode (≤768px): rows become cards, cells become
+       label/value lines, actions become full-width touch targets. --- */
+
+@media (max-width: 768px) {
+  .table-scroll {
+    border: none;
+    background: none;
+    overflow-x: visible;
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+  }
+
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table tr {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) 0;
+  }
+
+  .data-table tbody tr:hover {
+    background: var(--color-surface);
+  }
+
+  .data-table__row--highlight {
+    border-color: var(--color-accent);
+  }
+
+  .data-table__row--highlight td {
+    box-shadow: none;
+    background: none;
+  }
+
+  .data-table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-bottom: none;
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .data-table td::before {
+    content: attr(data-label);
+    flex: none;
+    width: 40%;
+    max-width: 140px;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+  }
+
+  .data-table__cell--actions {
+    display: block;
+    padding-top: var(--space-2);
+  }
+
+  .data-table__cell--actions::before {
+    display: none;
+  }
+
+  .data-table__cell--actions .btn {
+    display: block;
+    width: 100%;
+    min-height: var(--touch-target);
+    margin-top: var(--space-2);
+  }
+}

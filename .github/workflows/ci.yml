@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies (workspaces)
+        run: npm ci
+
+      - name: Lint (all workspaces)
+        run: npm run lint
+
+      - name: Build (all workspaces)
+        run: npm run build
+
+      # No database service: all tests are DB-free by design (Phase 0).
+      - name: Test (all workspaces)
+        run: npm run test
+
+      # Phase 7: enforce the apps/api coverage thresholds (see jest.config.js).
+      # DB-free, like every other test; fails the build if coverage regresses.
+      - name: Coverage gate (apps/api)
+        run: npm run test:cov -w apps/api

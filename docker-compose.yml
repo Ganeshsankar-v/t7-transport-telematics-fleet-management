@@ -1,0 +1,21 @@
+# Local development infrastructure only. Not used in CI (tests are DB-free).
+services:
+  postgres:
+    image: postgres:17
+    container_name: sdlc-postgres
+    environment:
+      POSTGRES_USER: sdlc
+      POSTGRES_PASSWORD: sdlc_dev_password
+      POSTGRES_DB: sdlc
+    ports:
+      - "5432:5432"
+    volumes:
+      - sdlc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sdlc -d sdlc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  sdlc_pgdata:

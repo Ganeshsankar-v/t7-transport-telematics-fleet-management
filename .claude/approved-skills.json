@@ -1,0 +1,28 @@
+{
+  "approvedSkills": [
+    "bug-reporting-tracking",
+    "bulk-workpackage-import",
+    "deployment-validation",
+    "failure-recovery",
+    "kmp-coding-standards",
+    "nestjs-coding-standards",
+    "pipeline-setup",
+    "pr-review",
+    "project-initialization",
+    "qa-reporting",
+    "quality-gate",
+    "react-coding-standards",
+    "role-base-admin",
+    "role-code-reviewer",
+    "role-developer",
+    "role-devops-engineer",
+    "role-qa-engineer",
+    "role-security-engineer",
+    "security-review",
+    "test-automation",
+    "test-case-execution",
+    "test-data-management",
+    "test-plan-generation",
+    "workspace-task"
+  ]
+}

@@ -1,0 +1,164 @@
+# CI for the React web app (apps/web). Required check: ci-web.
+# Contract and setup: .claude/skills/pipeline-setup/SKILL.md · names: .github/workflows/README.md
+# Traces to: base-setup workstream 10 items 01 and 04; workstream 9 items 01, 03, 05 (scans, SEC-owned policy).
+name: ci-web
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main, 'release/*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WATCH: '^(apps/web/|packages/|package\.json$|package-lock\.json$|\.nvmrc$|\.github/workflows/ci-web\.yml$)'
+        run: |
+          if [ ! -f apps/web/package.json ]; then
+            echo "::notice::apps/web is not scaffolded yet - ci-web skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$BASE" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -qE "$WATCH"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no web-related change - ci-web skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ci-web:
+    name: ci-web
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for SonarCloud new-code detection
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint --workspace apps/web
+      - name: Typecheck
+        run: npm run typecheck --workspace apps/web
+      - name: Unit and component tests with coverage (fails below 80% lines / 70% branches)
+        run: npm run test:cov --workspace apps/web
+      - name: Build
+        run: npm run build --workspace apps/web
+      - name: End-to-end tests (Playwright starts the built app; synthetic data only)
+        run: |
+          npx --workspace apps/web playwright install --with-deps chromium
+          npm run test:e2e --workspace apps/web
+      - name: Keep test reports (JUnit, coverage, Playwright)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-web-${{ github.run_number }}
+          path: |
+            apps/web/reports/
+            apps/web/coverage/
+            apps/web/playwright-report/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Dependency audit (High and Critical)
+        run: npm audit --audit-level=high --workspace apps/web --include-workspace-root
+      - name: Docker image builds (not pushed)
+        run: docker build --file apps/web/Dockerfile --tag web:ci .
+      - name: Container scan (Trivy; Critical and High block)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: web:ci
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          exit-code: '1'
+      - name: SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: web:ci
+          format: cyclonedx
+          output: ${{ runner.temp }}/sbom-web.cdx.json
+          exit-code: '0'
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-web-${{ github.run_number }}
+          path: ${{ runner.temp }}/sbom-web.cdx.json
+          retention-days: 30
+      - name: SAST (Semgrep OSS; ERROR-severity findings block; rules from the Semgrep registry, no code uploaded)
+        env:
+          SEMGREP_VERSION: '1.188.0'
+        run: pipx run --spec "semgrep==$SEMGREP_VERSION" semgrep scan --config p/typescript --config p/owasp-top-ten --config p/secrets --config p/react --severity ERROR --error --metrics=off apps/web/src
+      - name: SonarCloud scan and quality gate
+        # Fork PRs get no secrets: skip instead of failing. SonarCloud stays off until Q-006 is approved.
+        if: vars.SONARCLOUD_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: apps/web
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_WEB }}
+            -Dsonar.sources=src
+            -Dsonar.tests=src,e2e
+            -Dsonar.test.inclusions=**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/*.spec.tsx
+            -Dsonar.exclusions=**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/*.spec.tsx
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.qualitygate.wait=true
+
+  # Failure-recovery ingress (ADR-003). OPT-IN: only runs when the project has
+  # wired the backend (vars.RECOVERY_INGEST_ENABLED == 'true'); otherwise skipped
+  # so the base template stays green. Reports one idempotent event; best-effort,
+  # never changes the ci-web verdict (CI remains the authoritative gate).
+  report-failure:
+    name: report-failure
+    needs: [changes, ci-web]
+    if: ${{ always() && needs.ci-web.result == 'failure' && vars.RECOVERY_INGEST_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/report-recovery-failure
+        with:
+          recovery-url: ${{ vars.RECOVERY_API_URL }}
+          service-token: ${{ secrets.RECOVERY_SERVICE_TOKEN }}
+          project-id: ${{ vars.RECOVERY_PROJECT_ID }}
+          event-id: ci:${{ github.repository }}:${{ github.run_id }}:${{ github.run_attempt }}:ci-web
+          source: ci
+          failure-type: ci_cd
+          summary: ci-web failed on ${{ github.ref_name }} (${{ github.sha }})
+          detail-json: >-
+            {"workflow":"ci-web","ref":"${{ github.ref_name }}","sha":"${{ github.sha }}","runUrl":"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}

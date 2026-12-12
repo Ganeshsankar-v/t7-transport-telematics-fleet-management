@@ -1,0 +1,142 @@
+# CI for the Kotlin Multiplatform app (apps/mobile). Required check: ci-mobile.
+# Runs on macOS because allTests includes the iOS targets (kmp-coding-standards).
+# Contract and setup: .claude/skills/pipeline-setup/SKILL.md · names: .github/workflows/README.md
+# Traces to: base-setup workstream 10 items 03 and 04; workstream 9 item 03 (SAST, SEC-owned policy).
+name: ci-mobile
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main, 'release/*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WATCH: '^(apps/mobile/|\.github/workflows/ci-mobile\.yml$)'
+        run: |
+          if [ ! -f apps/mobile/gradlew ]; then
+            echo "::notice::apps/mobile is not scaffolded yet - ci-mobile skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$BASE" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -qE "$WATCH"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no mobile-related change - ci-mobile skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ci-mobile:
+    name: ci-mobile
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for SonarCloud new-code detection
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version-file: apps/mobile/.java-version
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: ktlint and detekt
+        run: ./gradlew ktlintCheck detekt
+      - name: Unit tests (all targets) and coverage report
+        run: ./gradlew allTests koverXmlReport
+      - name: Android debug build
+        run: ./gradlew :androidApp:assembleDebug
+      - name: iOS build and tests on a simulator (unsigned; builds the shared framework through the Xcode build phase)
+        env:
+          IOS_SCHEME: ${{ vars.IOS_SCHEME }}
+          IOS_TEST_DESTINATION: ${{ vars.IOS_TEST_DESTINATION }}
+        run: |
+          [ -n "$IOS_SCHEME" ] || { echo "::error::repository variable IOS_SCHEME is not set"; exit 1; }
+          [ -n "$IOS_TEST_DESTINATION" ] || { echo "::error::repository variable IOS_TEST_DESTINATION is not set"; exit 1; }
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme "$IOS_SCHEME" -configuration Debug \
+            -destination "$IOS_TEST_DESTINATION" -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO test
+      - name: Keep test reports (Gradle JUnit, Kover, Xcode results)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-mobile-${{ github.run_number }}
+          path: |
+            apps/mobile/**/build/test-results/
+            apps/mobile/build/reports/kover/
+            ${{ runner.temp }}/ios-tests.xcresult
+          if-no-files-found: warn
+          retention-days: 30
+      - name: SAST (Semgrep OSS; ERROR-severity findings block; rules from the Semgrep registry, no code uploaded)
+        env:
+          SEMGREP_VERSION: '1.188.0'
+        run: pipx run --spec "semgrep==$SEMGREP_VERSION" semgrep scan --config p/kotlin --config p/secrets --severity ERROR --error --metrics=off shared/src androidApp/src
+      - name: SonarCloud scan and quality gate
+        # Fork PRs get no secrets: skip instead of failing. SonarCloud stays off until Q-006 is approved.
+        if: vars.SONARCLOUD_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: apps/mobile
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_MOBILE }}
+            -Dsonar.sources=shared/src/commonMain,shared/src/androidMain,shared/src/iosMain,androidApp/src/main
+            -Dsonar.tests=shared/src/commonTest
+            -Dsonar.coverage.jacoco.xmlReportPaths=build/reports/kover/report.xml
+            -Dsonar.qualitygate.wait=true
+
+  # Failure-recovery ingress (ADR-003). OPT-IN: only runs when the project has
+  # wired the backend (vars.RECOVERY_INGEST_ENABLED == 'true'); otherwise skipped
+  # so the base template stays green. Reports one idempotent event; best-effort,
+  # never changes the ci-mobile verdict (CI remains the authoritative gate).
+  report-failure:
+    name: report-failure
+    needs: [changes, ci-mobile]
+    if: ${{ always() && needs.ci-mobile.result == 'failure' && vars.RECOVERY_INGEST_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/report-recovery-failure
+        with:
+          recovery-url: ${{ vars.RECOVERY_API_URL }}
+          service-token: ${{ secrets.RECOVERY_SERVICE_TOKEN }}
+          project-id: ${{ vars.RECOVERY_PROJECT_ID }}
+          event-id: ci:${{ github.repository }}:${{ github.run_id }}:${{ github.run_attempt }}:ci-mobile
+          source: ci
+          failure-type: ci_cd
+          summary: ci-mobile failed on ${{ github.ref_name }} (${{ github.sha }})
+          detail-json: >-
+            {"workflow":"ci-mobile","ref":"${{ github.ref_name }}","sha":"${{ github.sha }}","runUrl":"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}

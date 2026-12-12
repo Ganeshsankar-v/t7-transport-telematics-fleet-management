@@ -1,0 +1,70 @@
+{
+  "$comment": "POD base file-ownership manifest. Single source of truth for base-sync.mjs (init, sync, check, codeowners), the base-files-guard CI workflow and scripts/base-lock. Change it only through a reviewed PR in POD-Base. Globs: ** = any depth, * = within one folder. baseOnly = removed from a new project by init (and the pod-admin page) and never copied by sync. clearOnInit = governance logs whose ID and dated rows (this repo's own records) are emptied by init, leaving the headers.",
+  "baseRepo": "https://github.com/RajaganesanSTZ/POD-Base.git",
+  "baseVersion": "0.1.0",
+  "baseAdmins": [
+    { "name": "Rajaganesan S", "email": "rajaganesan.s@tamilzorous.com", "github": "" },
+    { "name": "Ganeshsankar V", "email": "ganeshsankar.v@tamilzorous.com", "github": "" },
+    { "name": "Agilan S", "email": "agilan.s@tamilzorous.com", "github": "" },
+    { "name": "Ashrafakram N", "email": "ashrafakram.n@tamilzorous.com", "github": "" },
+    { "name": "Ganesan RT", "email": "ganesan.rt@tamilzorous.com", "github": "" },
+    { "name": "Mohanraj S", "email": "mohanraj.s@tamilzorous.com", "github": "" },
+    { "name": "Sidhudevarayan KC", "email": "sidhudevarayan.kc@tamilzorous.com", "github": "" },
+    { "name": "Tamilarasan Mohan", "email": "tamilarasanmohan@tamilzorous.com", "github": "" }
+  ],
+  "baseOwned": [
+    ".claude/rules/**",
+    ".claude/skills/**",
+    ".claude/hooks/**",
+    ".claude/settings.json",
+    "docs/templates/**",
+    "scripts/**",
+    "ai/**",
+    "mcp/**",
+    ".github/workflows/**",
+    ".github/ISSUE_TEMPLATE/**",
+    ".github/PULL_REQUEST_TEMPLATE/**",
+    ".github/CODEOWNERS",
+    ".pod/base-manifest.json",
+    "BASE_CHANGELOG.md"
+  ],
+  "mergeOnSync": [
+    "CLAUDE.md",
+    "README.md",
+    ".mcp.json",
+    ".gitignore",
+    ".github/dependabot.yml"
+  ],
+  "baseOnly": [
+    "BA-TO-DESIGN/**",
+    "Industry based skills/**",
+    "POD Base Setup - Implementation Plan v2.pptx",
+    "pod-admin/**",
+    ".claude/hooks/notified-queries.json",
+    "apps/mobile/*.jpeg",
+    "apps/mobile/*.png",
+    "apps/api/TEST_REPORT.md",
+    "docs/archive/**",
+    "docs/scope/**",
+    "docs/requirements/source/SRC-*",
+    "docs/roles/ra/requirements/smartshop-*",
+    "docs/roles/ra/requirements/source/tamilzorous-sdlc-orchestrator-concept.md",
+    "docs/governance/change-requests/CR-*.md"
+  ],
+  "clearOnInit": [
+    "docs/governance/APPROVALS_LOG.md",
+    "docs/governance/CHANGE_REQUESTS.md",
+    "docs/governance/DECISIONS_LOG.md",
+    "docs/governance/QUERIES.md",
+    "docs/governance/RAID_LOG.md",
+    "docs/sprint/TASK_BOARD.md"
+  ],
+  "generated": {
+    ".github/CODEOWNERS": "Regenerated from baseOwned + baseAdmins by base-sync.mjs (init and sync). Never copied from the base.",
+    ".claude/settings.json": "Copied from the base, then the project lock (permissions.deny for baseOwned paths) is re-applied by base-sync.mjs."
+  },
+  "lock": {
+    "refreshMinutes": 10,
+    "updateWindowHours": 24
+  }
+}

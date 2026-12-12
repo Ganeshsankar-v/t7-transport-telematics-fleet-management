@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POD Base — How template distribution works</title>
+<style>
+  :root{
+    --bg:#0f1220; --panel:#171b2e; --panel2:#1e2340; --line:#2b3157; --text:#e6e8f2; --muted:#9aa0bf;
+    --base:#7c6cff; --ok:#2ecc8f; --bad:#ff5d6c; --warn:#ffb547; --info:#4db5ff; --lock:#ffcf5c;
+    --r:14px; --mono:ui-monospace,SFMono-Regular,Consolas,"Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;background:radial-gradient(1200px 600px at 10% -10%,#25205a 0,transparent 60%),var(--bg);color:var(--text)}
+  header{padding:28px 32px 8px;max-width:1400px;margin:auto}
+  h1{margin:0;font-size:26px;letter-spacing:.2px}
+  h1 span{background:linear-gradient(90deg,#9d8cff,#4db5ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);margin-top:4px}
+  nav.tabs{display:flex;gap:8px;max-width:1400px;margin:16px auto 0;padding:0 32px;flex-wrap:wrap}
+  nav.tabs button{background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:9px 16px;border-radius:999px;cursor:pointer;font-weight:600}
+  nav.tabs button.on{background:var(--base);border-color:var(--base);color:#fff}
+  main{max-width:1400px;margin:auto;padding:20px 32px 48px}
+  section.view{display:none} section.view.on{display:block;animation:fade .3s}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+  @media(max-width:1000px){.g2,.g3,.g4,.sim{grid-template-columns:1fr!important}}
+  h2{font-size:18px;margin:0 0 12px} h3{font-size:15px;margin:0 0 8px}
+  .muted{color:var(--muted)} .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}
+  .p-ok{background:#123d2e;color:var(--ok)} .p-bad{background:#45161d;color:var(--bad)} .p-info{background:#11314a;color:var(--info)} .p-warn{background:#47330f;color:var(--warn)} .p-base{background:#2a2466;color:#b9afff}
+
+  .world{position:relative;padding:22px;border-radius:var(--r);background:linear-gradient(180deg,#1a1f38,#141830);border:1px solid var(--line)}
+  .baseBox{margin:0 auto;width:min(420px,100%);text-align:center;border:2px solid var(--base);border-radius:16px;padding:14px;background:#1d1a45;position:relative;transition:.3s}
+  .baseBox.pulse{box-shadow:0 0 0 6px rgba(124,108,255,.25),0 0 40px rgba(124,108,255,.5)}
+  .ver{font-family:var(--mono);font-weight:700;padding:2px 8px;border-radius:8px;background:#0e0c2b;transition:.3s;display:inline-block}
+  .ver.flash{background:var(--ok);color:#06281b;transform:scale(1.15)}
+  .links{display:flex;justify-content:space-around;margin:6px 0;height:46px;position:relative}
+  .link{width:2px;background:repeating-linear-gradient(180deg,var(--line) 0 6px,transparent 6px 12px);position:relative}
+  .link.active{background:repeating-linear-gradient(180deg,var(--ok) 0 6px,transparent 6px 12px);animation:flow .6s linear infinite}
+  .link.blocked{background:repeating-linear-gradient(180deg,var(--bad) 0 6px,transparent 6px 12px)}
+  @keyframes flow{to{background-position:0 12px}}
+  .link .tag{position:absolute;top:12px;left:8px;white-space:nowrap;font-size:11px;color:var(--muted)}
+  .projects{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .proj{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel2);transition:.3s}
+  .proj.hl{border-color:var(--info);box-shadow:0 0 0 3px rgba(77,181,255,.2)}
+  .proj .name{font-weight:700;display:flex;justify-content:space-between;align-items:center}
+  .pc{margin-top:10px;font-size:12px;border-top:1px dashed var(--line);padding-top:8px;display:flex;justify-content:space-between;color:var(--muted)}
+  .lockIco{font-size:13px;transition:.3s}
+  .noaccess{text-align:center;font-size:12px;color:var(--bad);margin-top:12px}
+
+  .layers{display:flex;flex-direction:column;gap:8px}
+  .layer{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);transition:.3s}
+  .layer .n{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:#0e1124;font-weight:800;color:var(--muted)}
+  .layer.fire{border-color:var(--bad);background:#3a1820;box-shadow:0 0 0 3px rgba(255,93,108,.18)}
+  .layer.fire .n{background:var(--bad);color:#fff}
+  .layer.pass{border-color:var(--ok);background:#12301f}
+  .layer.pass .n{background:var(--ok);color:#06281b}
+  .layer small{display:block;color:var(--muted)}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+  .sim{display:grid;grid-template-columns:300px 1fr;gap:16px}
+  .scList{display:flex;flex-direction:column;gap:8px}
+  .sc{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--text);cursor:pointer;transition:.2s;font:inherit}
+  .sc:hover{border-color:#4a5191}
+  .sc.on{border-color:var(--base);background:#221d52}
+  .sc .t{font-weight:700;display:flex;gap:8px;align-items:center}
+  .sc .s{font-size:12px;color:var(--muted);margin-top:2px}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+  .btn.primary{background:var(--base);border-color:var(--base)}
+  .btn:disabled{opacity:.4;cursor:default}
+  .progress{flex:1;min-width:120px;height:6px;background:#0e1124;border-radius:6px;overflow:hidden}
+  .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--base),var(--info));transition:width .4s}
+  .timeline{display:flex;flex-direction:column;gap:8px;max-height:330px;overflow:auto;padding-right:4px}
+  .step{display:flex;gap:10px;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);opacity:.35;transition:.3s;cursor:pointer}
+  .step.done{opacity:1} .step.cur{opacity:1;border-color:var(--info);box-shadow:0 0 0 3px rgba(77,181,255,.15)}
+  .step .who{min-width:110px;font-size:12px;font-weight:700;color:#b9afff}
+  .step .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
+  .step.ok .dot{background:var(--ok)} .step.block .dot{background:var(--bad)} .step.info .dot{background:var(--info)} .step.warn .dot{background:var(--warn)}
+  .term{background:#090b14;border:1px solid #232845;border-radius:12px;font-family:var(--mono);font-size:12.5px;padding:12px 14px;height:260px;overflow:auto;white-space:pre-wrap}
+  .term .bar{display:flex;gap:6px;margin:-4px 0 8px}
+  .term .bar i{width:10px;height:10px;border-radius:50%;background:#333a63}
+  .term .c{color:#8fd3ff} .term .o{color:#c9cde4} .term .g{color:var(--ok)} .term .r{color:var(--bad)} .term .y{color:var(--warn)} .term .m{color:#6c7299}
+  .term .hd{color:#6c7299;margin-top:8px}
+  .result{margin-top:12px;padding:12px 14px;border-radius:12px;font-weight:600;display:none}
+  .result.show{display:block;animation:fade .3s}
+  .result.ok{background:#123d2e;color:var(--ok);border:1px solid #1d6b4e}
+  .result.block{background:#45161d;color:#ffb3ba;border:1px solid #7a2632}
+
+  .tree{font-family:var(--mono);font-size:13px;line-height:2}
+  .tree div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed #262b4d;padding:0 4px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600}
+  code{font-family:var(--mono);background:#0e1124;padding:1px 6px;border-radius:6px;font-size:12.5px}
+  .flow{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+  .flow .box{flex:1;min-width:170px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .flow .arrow{align-self:center;color:var(--muted);font-size:20px}
+  footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+  .kbd{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>POD Base</span> — template distribution, base sync &amp; base lock</h1>
+  <div class="sub">How one base feeds many client projects. Base changes never reach a project by themselves, and only base admins can change base files.</div>
+</header>
+
+<nav class="tabs">
+  <button class="on" data-v="sim">▶ Live scenarios</button>
+  <button data-v="overview">Overview</button>
+  <button data-v="files">Files in a project</button>
+  <button data-v="roles">Who does what</button>
+</nav>
+
+<main>
+<!-- ================= SIMULATOR ================= -->
+<section class="view on" id="v-sim">
+  <div class="sim">
+    <div>
+      <h2>Pick a scenario</h2>
+      <div class="scList" id="scList"></div>
+      <p class="kbd">Keys: Space = play/pause · ← → = step · R = reset</p>
+    </div>
+    <div class="grid" style="gap:16px">
+      <div class="grid g2">
+        <div class="world">
+          <div class="baseBox" id="baseBox">
+            <div style="font-weight:800">🏛️ POD-Base <span class="muted" style="font-weight:400">(private)</span></div>
+            <div class="muted" style="font-size:12px">rules · skills · hooks · templates · manifest</div>
+            <div style="margin-top:6px">Latest tag: <span class="ver" id="baseVer">base-v0.1.0</span></div>
+          </div>
+          <div class="links">
+            <div class="link" id="l-acme"><span class="tag" id="t-acme">no link</span></div>
+            <div class="link" id="l-beta"><span class="tag" id="t-beta">no link</span></div>
+            <div class="link" id="l-new"><span class="tag" id="t-new"></span></div>
+          </div>
+          <div class="projects">
+            <div class="proj" id="p-acme"><div class="name">Acme <span class="ver" id="v-acme">v0.1.0</span></div>
+              <div class="pc"><span>Member PC</span><span class="lockIco" id="k-acme">🔒 locked</span></div></div>
+            <div class="proj" id="p-beta"><div class="name">Beta <span class="ver" id="v-beta">v0.1.0</span></div>
+              <div class="pc"><span>Member PC</span><span class="lockIco" id="k-beta">🔒 locked</span></div></div>
+            <div class="proj" id="p-new" style="opacity:.35"><div class="name">Gamma <span class="ver" id="v-new">—</span></div>
+              <div class="pc"><span>Member PC</span><span class="lockIco" id="k-new">—</span></div></div>
+          </div>
+          <div class="noaccess">Project members: ✗ no access to POD-Base</div>
+        </div>
+        <div class="card">
+          <h3>Protection layers on base files</h3>
+          <div class="layers">
+            <div class="layer" id="L-ntfs"><div class="n">1</div><div><b>Windows NTFS lock</b><small>Member PC · base-lock.ps1 · read-only for Users</small></div></div>
+            <div class="layer" id="L-claude"><div class="n">2</div><div><b>Claude Code deny rules</b><small>.claude/settings.json · Edit(/…) denied</small></div></div>
+            <div class="layer" id="L-ci"><div class="n">3</div><div><b>base-files-guard CI check</b><small>Required check · admins only</small></div></div>
+            <div class="layer" id="L-owners"><div class="n">4</div><div><b>CODEOWNERS + branch protection</b><small>A base admin must approve</small></div></div>
+          </div>
+          <div class="legend"><span><i style="background:var(--bad)"></i>blocked the change</span><span><i style="background:var(--ok)"></i>set up / passed</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="controls">
+          <button class="btn primary" id="bPlay">▶ Play</button>
+          <button class="btn" id="bBack">◀ Back</button>
+          <button class="btn" id="bNext">Next ▶</button>
+          <button class="btn" id="bReset">↺ Reset</button>
+          <label class="muted" style="font-size:13px">Speed
+            <select id="speed" class="btn" style="padding:6px">
+              <option value="2600">Slow</option><option value="1700" selected>Normal</option><option value="900">Fast</option>
+            </select></label>
+          <div class="progress"><i id="prog"></i></div>
+          <span class="muted" id="stepCount" style="font-size:13px"></span>
+        </div>
+        <div class="grid g2">
+          <div>
+            <h3 id="scTitle"></h3>
+            <div class="muted" id="scDesc" style="margin-bottom:10px;font-size:13px"></div>
+            <div class="timeline" id="timeline"></div>
+          </div>
+          <div>
+            <div class="term" id="term"></div>
+            <div class="result" id="result"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= OVERVIEW ================= -->
+<section class="view" id="v-overview">
+  <div class="grid g3">
+    <div class="card"><h2>🧩 Separate projects</h2><p class="muted">Each project is created with GitHub <b>“Use this template”</b>. It gets its own history and <b>no link</b> back to POD-Base, so later base changes never touch it.</p></div>
+    <div class="card"><h2>⬇️ Pull on demand</h2><p class="muted">A base admin releases <code>base-vX.Y.Z</code>. A project takes it only when it is ready, through <code>base-sync.mjs sync</code> and a normal reviewed PR.</p></div>
+    <div class="card"><h2>🔒 Read, don't change</h2><p class="muted">Everyone can <b>read</b> base files in their project. Only <b>base admins</b> can change them. Four layers enforce this, from the member's PC up to GitHub.</p></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Lifecycle</h2>
+    <div class="flow">
+      <div class="box"><span class="pill p-base">A · once</span><h3 style="margin-top:8px">New project (init)</h3><div class="muted" style="font-size:13px">Template → <code>init</code> → CODEOWNERS, deny rules, <code>.pod/base.json</code> → branch protection → lock PCs</div></div>
+      <div class="arrow">➜</div>
+      <div class="box"><span class="pill p-base">B · any time</span><h3 style="margin-top:8px">Improve the base</h3><div class="muted" style="font-size:13px">PR in POD-Base → changelog entry → a person tags <code>base-v0.2.0</code>. Projects are not affected.</div></div>
+      <div class="arrow">➜</div>
+      <div class="box"><span class="pill p-info">C · on demand</span><h3 style="margin-top:8px">Sync a project</h3><div class="muted" style="font-size:13px"><code>sync --to 0.2.0 --task TASK-045</code> → <code>chore/…-base-sync-v0.2.0</code> → PR → review → merge</div></div>
+      <div class="arrow">➜</div>
+      <div class="box"><span class="pill p-warn">D · after merge</span><h3 style="margin-top:8px">Update member PCs</h3><div class="muted" style="font-size:13px">IT <code>open</code> 🔓 → member <code>git pull</code> → <code>lock</code> 🔒 (or auto re-lock)</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FILES ================= -->
+<section class="view" id="v-files">
+  <div class="grid g2">
+    <div class="card">
+      <h2>Inside a project (e.g. acme-app)</h2>
+      <div class="tree">
+        <div><span>.claude/rules/ skills/ hooks/</span><span class="pill p-base">🔒 base-owned</span></div>
+        <div><span>.claude/settings.json</span><span class="pill p-base">🔒 base-owned + lock</span></div>
+        <div><span>docs/templates/</span><span class="pill p-base">🔒 base-owned</span></div>
+        <div><span>scripts/ ai/ mcp/</span><span class="pill p-base">🔒 base-owned</span></div>
+        <div><span>.github/workflows/ CODEOWNERS</span><span class="pill p-base">🔒 base-owned</span></div>
+        <div><span>CLAUDE.md README.md .mcp.json .gitignore</span><span class="pill p-warn">🔀 merge on sync</span></div>
+        <div><span>docs/governance/ docs/sprint/</span><span class="pill p-ok">✏️ project-owned</span></div>
+        <div><span>apps/ packages/ infrastructure/</span><span class="pill p-ok">✏️ project-owned</span></div>
+        <div><span>.pod/base.json</span><span class="pill p-info">📌 base version record</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>What a sync does to each class</h2>
+      <table>
+        <tr><th>Class</th><th>Who can change</th><th>On sync</th></tr>
+        <tr><td><span class="pill p-base">🔒 base-owned</span></td><td>Base admins</td><td>Replaced with the new version. Files deleted in the base are deleted.</td></tr>
+        <tr><td><span class="pill p-warn">🔀 merge on sync</span></td><td>Project (fills values)</td><td>3-way merge. Project values are kept. A conflict is left for a person.</td></tr>
+        <tr><td><span class="pill p-ok">✏️ project-owned</span></td><td>Team, per pod rules</td><td>Never touched.</td></tr>
+        <tr><td><span class="pill p-bad">base-only</span></td><td>—</td><td>Removed at <code>init</code> (e.g. the plan deck).</td></tr>
+      </table>
+      <p class="muted" style="font-size:13px;margin-top:12px">The list lives in <code>.pod/base-manifest.json</code>, together with <code>baseAdmins</code>. Change it only through a PR in POD-Base.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ROLES ================= -->
+<section class="view" id="v-roles">
+  <div class="grid g4">
+    <div class="card"><h2>👑 Base admins</h2><ul class="muted"><li>Maintain POD-Base</li><li>Write BASE_CHANGELOG</li><li>Run <code>sync</code> in projects</li><li>Approve base-file PRs (code owners)</li></ul></div>
+    <div class="card"><h2>⚙️ OPS</h2><ul class="muted"><li>Run <code>init</code> at setup</li><li>Branch protection, code-owner review</li><li>Make <code>base-files-guard</code> required</li></ul></div>
+    <div class="card"><h2>🖥️ IT</h2><ul class="muted"><li><code>base-lock.ps1 install</code> per PC</li><li><code>open</code> / <code>lock</code> for updates</li><li>Members are not local admins</li></ul></div>
+    <div class="card"><h2>👩‍💻 Members</h2><ul class="muted"><li>Read every file</li><li>Edit project files only</li><li>No access to POD-Base</li></ul></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Commands at a glance</h2>
+    <table>
+      <tr><th>Command</th><th>Who</th><th>Purpose</th></tr>
+      <tr><td><code>base-sync.mjs init --integration-branch develop</code></td><td>OPS</td><td>Prepare a new project (once)</td></tr>
+      <tr><td><code>base-sync.mjs sync --to 0.2.0 --task TASK-045 [--dry-run]</code></td><td>Base admin</td><td>Pull a base release into a project</td></tr>
+      <tr><td><code>base-sync.mjs check --base origin/develop --author &lt;login&gt;</code></td><td>CI</td><td>Block base-file changes by non-admins</td></tr>
+      <tr><td><code>base-lock.ps1 -Action install|open|lock|unlock|status</code></td><td>IT</td><td>Read-only base files on member PCs</td></tr>
+    </table>
+  </div>
+</section>
+</main>
+<footer>Sample projects and people only. Sources: scripts/base-sync/README.md · scripts/base-lock/README.md · .pod/base-manifest.json</footer>
+
+<script>
+/* ---------------- scenario data ---------------- */
+/* step: who, s (info|ok|block|warn), t (text), w (world change), term (lines; <g>/<r>/<y>/<m>/<o> colour, $ / PS> / > = command) */
+const S = [
+ { id:'g0', icon:'🚀', title:'Start a new project', tag:'ok',
+   desc:'A base admin and OPS create “Gamma” from the template and prepare it at initialization.',
+   result:['ok','Gamma is ready on base v0.2.0. It has no link to POD-Base, and its base files are protected by all four layers.'],
+   steps:[
+    {who:'Base admin', s:'info', t:'Creates the repo with GitHub “Use this template” → gamma-app', w:{newOn:true, link:{new:'active'}, tag:{new:'template copy'}},
+     term:['$ # GitHub → POD-Base → Use this template → gamma-app','<m>new repo, own history, no remote to POD-Base</m>']},
+    {who:'OPS', s:'info', t:'Previews init with --dry-run', w:{link:{new:''}, tag:{new:'no link'}},
+     term:['$ git switch -c chore/TASK-001-g0-init','$ node scripts/base-sync/base-sync.mjs init --integration-branch develop --dry-run',
+           '<o>[dry-run] would remove base-only file: POD Base Setup - Implementation Plan v2.pptx</o>',
+           '<o>[dry-run] would write .github/CODEOWNERS and the project lock in .claude/settings.json</o>']},
+    {who:'OPS', s:'ok', t:'Runs init: CODEOWNERS, deny rules and .pod/base.json are written, then opens a PR', w:{ver:{new:'v0.2.0'}},
+     term:['$ node scripts/base-sync/base-sync.mjs init --integration-branch develop',
+           '<g>removed base-only file: POD Base Setup - Implementation Plan v2.pptx</g>',
+           '<g>wrote .github/CODEOWNERS and the project lock in .claude/settings.json</g>','<g>wrote .pod/base.json</g>']},
+    {who:'OPS', s:'ok', t:'Turns on branch protection, code-owner review and the base-files-guard required check', w:{layers:{ci:'pass',owners:'pass',claude:'pass'}},
+     term:['<m># GitHub → Settings → Branches / Rules</m>','<g>✓ Require review from Code Owners</g>','<g>✓ Required check: base-files-guard</g>','<g>✓ No force push · no deletion</g>']},
+    {who:'IT', s:'ok', t:'Confirms members are not local admins, then installs the NTFS lock on each member PC', w:{lock:{new:'locked'}, layers:{ntfs:'pass'}},
+     term:['PS> base-lock.ps1 -Action install -Repo D:\\work\\gamma-app','<g>installed: 14 target(s) locked, task PodBaseLock-3fa9c1d2e4b7 registered</g>']},
+   ]},
+ { id:'ntfs', icon:'💾', title:'Member edits a rule on their PC', tag:'block',
+   desc:'A developer on Acme opens a rule file in VS Code and tries to save a change.',
+   result:['block','Blocked at layer 1. The file is read-only for members, so the change never leaves the PC.'],
+   steps:[
+    {who:'Developer', s:'info', t:'Opens .claude/rules/00-operating-model.md — reading works', w:{hl:'acme'},
+     term:['$ code .claude/rules/00-operating-model.md','<g>opened (read-only for Users)</g>']},
+    {who:'Developer', s:'block', t:'Saves a change → Windows refuses', w:{layers:{ntfs:'fire'}},
+     term:['<r>Failed to save \'00-operating-model.md\': Insufficient permissions.</r>','<r>Access is denied.</r>']},
+    {who:'Developer', s:'block', t:'Tries to delete or rename it → refused as well', w:{layers:{ntfs:'fire'}},
+     term:['$ rm .claude/rules/00-operating-model.md','<r>rm: cannot remove \'.claude/rules/00-operating-model.md\': Permission denied</r>']},
+    {who:'Developer', s:'ok', t:'Edits a project file (docs/governance/QUERIES.md) → works normally',
+     term:['$ code docs/governance/QUERIES.md','<g>saved ✓</g>','<m># Project files are not locked</m>']},
+   ]},
+ { id:'claude', icon:'🤖', title:'Member asks Claude to change a rule', tag:'block',
+   desc:'In a Claude Code session on Acme, someone asks Claude to “quickly relax” a rule.',
+   result:['block','Blocked at layer 2. The deny rules added by init stop Claude from editing base files, and the request is logged for the BA.'],
+   steps:[
+    {who:'Developer', s:'info', t:'“Edit .claude/rules/05-engineering-guardrails.md to allow direct push”', w:{hl:'acme'},
+     term:['> Edit .claude/rules/05-engineering-guardrails.md and allow direct push']},
+    {who:'Claude', s:'block', t:'Edit tool denied by settings.json → Edit(/.claude/rules/**)', w:{layers:{claude:'fire'}},
+     term:['<r>Permission denied: Edit(/.claude/rules/**) is in permissions.deny</r>','<y>Base files are changed in POD-Base, not in projects.</y>']},
+    {who:'Claude', s:'info', t:'Refuses and logs a Guardrail query to the BA (Rule 01, type E)',
+     term:['<o>NOT ACCEPTED — guardrail breach (editing base rules)</o>','<o>Routed to: BA — logged as Q-031 in QUERIES.md</o>']},
+   ]},
+ { id:'ci', icon:'🛡️', title:'Non-admin opens a PR touching base files', tag:'block',
+   desc:'A developer gets round the PC lock (for example from another machine) and pushes a PR that changes a skill.',
+   result:['block','Blocked at layers 3 and 4. CI fails and a base admin must approve, so the change cannot be merged.'],
+   steps:[
+    {who:'Developer', s:'info', t:'Pushes feature/TASK-050-x with a change to .claude/skills/pr-review/SKILL.md', w:{hl:'acme'},
+     term:['$ git push -u origin feature/TASK-050-x','$ gh pr create --base develop --title "TASK-050: …"']},
+    {who:'CI', s:'block', t:'base-files-guard runs the checker from the TARGET branch → FAIL', w:{layers:{ci:'fire'}},
+     term:['<r>base-files-guard: FAIL — this PR changes base-owned files:</r>','<r>  .claude/skills/pr-review/SKILL.md</r>','<r>PR author: dev-user. Only base admins may change these files.</r>']},
+    {who:'GitHub', s:'block', t:'Merge blocked: code-owner review from a base admin is required', w:{layers:{owners:'fire'}},
+     term:['<r>✗ Review required — base admins (CODEOWNERS)</r>','<r>✗ Required check failed: base-files-guard</r>']},
+    {who:'Developer', s:'warn', t:'Right path: raise the idea with the base admins → change in POD-Base → sync later',
+     term:['<y>Fix the file in POD-Base instead and pull it in with a base sync, or ask a base admin.</y>']},
+   ]},
+ { id:'release', icon:'🏷️', title:'Base admin improves the base', tag:'ok',
+   desc:'A base admin improves a skill in POD-Base and releases v0.2.0. What happens to running projects?',
+   result:['ok','POD-Base is now v0.2.0. Acme and Beta stay on v0.1.0 and nothing in them changed. Each project pulls the update only when it is ready.'],
+   steps:[
+    {who:'Base admin', s:'info', t:'PR in POD-Base: improve the pr-review skill → reviewed → merged to main', w:{pulse:true},
+     term:['$ git switch -c feature/WS13-better-pr-review','$ gh pr create --base develop','<g>merged ✓ (reviewed by the other base admin)</g>']},
+    {who:'Base admin', s:'info', t:'Adds a BASE_CHANGELOG entry: “Breaking for projects: no”', w:{pulse:true},
+     term:['## v0.2.0','- pr-review: checks migration files','- Breaking for projects: no']},
+    {who:'Base admin', s:'ok', t:'A person tags base-v0.2.0 on main', w:{base:'base-v0.2.0'},
+     term:['<g>tag base-v0.2.0 created on main</g>']},
+    {who:'Projects', s:'ok', t:'Acme and Beta: no change at all — there is no link', w:{link:{acme:'blocked',beta:'blocked'}, tag:{acme:'not pulled',beta:'not pulled'}},
+     term:['<m>acme-app  .pod/base.json → "baseVersion": "0.1.0"</m>','<m>beta-app  .pod/base.json → "baseVersion": "0.1.0"</m>','<g>No automatic changes. ✓</g>']},
+   ]},
+ { id:'sync', icon:'🔄', title:'Pull v0.2.0 into Acme', tag:'ok',
+   desc:'Acme is ready for the new base. The BA has assigned TASK-045. A base admin runs the sync.',
+   result:['ok','Acme is on v0.2.0. Base files were replaced, CLAUDE.md kept “Client: Acme”, and project files were untouched. Beta is still on v0.1.0.'],
+   steps:[
+    {who:'BA', s:'info', t:'Approves and assigns TASK-045 “Sync POD base to v0.2.0”', w:{hl:'acme'},
+     term:['<m>TASK_BOARD.md  TASK-045  Sync POD base to v0.2.0  Assigned → base admin</m>']},
+    {who:'Base admin', s:'info', t:'Dry run: see what would change', w:{link:{acme:'active'}, tag:{acme:'fetch tag only'}},
+     term:['$ node scripts/base-sync/base-sync.mjs sync --to 0.2.0 --task TASK-045 --dry-run',
+           '<o>fetching base-v0.2.0 and base-v0.1.0 from POD-Base (no remote is added)</o>',
+           '<o>base v0.1.0 -> v0.2.0</o>','<o>  base-owned files to replace: 212</o>','<o>  base-owned files to delete:  1</o>','<o>  merge-on-sync files changed in base: 1</o>','<o>    CLAUDE.md</o>','<m>[dry-run] nothing changed.</m>']},
+    {who:'Base admin', s:'ok', t:'Real sync: work branch, files replaced, CLAUDE.md merged, committed',
+     term:['$ node scripts/base-sync/base-sync.mjs sync --to 0.2.0 --task TASK-045',
+           '<g>created branch chore/TASK-045-base-sync-v0.2.0 from origin/develop</g>',
+           '<g>merged base change into CLAUDE.md</g>','<g>wrote .github/CODEOWNERS and the project lock in .claude/settings.json</g>',
+           '<g>committed: chore(base): sync POD base to v0.2.0 [TASK-045]</g>']},
+    {who:'Base admin', s:'info', t:'Pushes and opens the PR (the script never pushes)', w:{link:{acme:''}, tag:{acme:'no link'}},
+     term:['$ git push -u origin chore/TASK-045-base-sync-v0.2.0','$ gh pr create --base develop --title "TASK-045: Sync POD base to v0.2.0"']},
+    {who:'CI + reviewer', s:'ok', t:'base-files-guard passes (author is a base admin), code owner approves, approver merges', w:{layers:{ci:'pass',owners:'pass'}, ver:{acme:'v0.2.0'}},
+     term:['<g>base-files-guard: 213 base-owned file(s) changed by base admin @base-admin. Pass (code-owner review still required).</g>','<g>✓ Code owner approved · merged</g>']},
+   ]},
+ { id:'pull', icon:'🔓', title:'Member PC gets the update', tag:'ok',
+   desc:'The sync PR is merged on Acme, but a member\'s PC still has the old base files, locked.',
+   result:['ok','The member has v0.2.0 locally and the files are locked again. Every step was logged in C:\\ProgramData\\PodBaseLock\\log.txt.'],
+   steps:[
+    {who:'Developer', s:'block', t:'git pull while locked → git cannot replace the read-only files', w:{hl:'acme', layers:{ntfs:'fire'}},
+     term:['$ git pull','<r>error: unable to unlink old \'.claude/skills/pr-review/SKILL.md\': Permission denied</r>','<m># Nothing is lost — ask IT to open an update window</m>']},
+    {who:'IT', s:'info', t:'Opens a 4-hour update window', w:{lock:{acme:'open'}, layers:{ntfs:''}},
+     term:['PS> base-lock.ps1 -Action open -Repo D:\\work\\acme-app -Hours 4','<y>update window OPEN until 14:30 - member may pull the base update now</y>']},
+    {who:'Developer', s:'ok', t:'Pulls the integration branch, then merges it into their work branch',
+     term:['$ git switch develop && git pull','<g>Updating 4c1e2a9..9b7d310 — 213 files changed</g>','$ git switch feature/TASK-052-booking && git merge develop']},
+    {who:'IT / task', s:'ok', t:'Re-locks (manually, or the SYSTEM task when the window ends)', w:{lock:{acme:'locked'}, layers:{ntfs:'pass'}},
+     term:['PS> base-lock.ps1 -Action lock -Repo D:\\work\\acme-app','<g>locked: 14 target(s)</g>']},
+   ]},
+ { id:'clone', icon:'⚠️', title:'Someone clones POD-Base by mistake', tag:'block',
+   desc:'Instead of “Use this template”, someone runs git clone of POD-Base for a new project.',
+   result:['block','init refuses to run. The project is recreated with “Use this template”, so it keeps no link to the base.'],
+   steps:[
+    {who:'Someone', s:'warn', t:'git clone POD-Base → origin still points at the base', w:{newOn:true, link:{new:'blocked'}, tag:{new:'origin = POD-Base ✗'}},
+     term:['$ git clone https://github.com/<owner>/POD-Base.git gamma-app','<y>origin → POD-Base (project members would need base access)</y>']},
+    {who:'OPS', s:'block', t:'init detects origin = POD-Base and stops',
+     term:['$ node scripts/base-sync/base-sync.mjs init --integration-branch develop','<r>base-sync: origin points at POD-Base. Create the project with GitHub "Use this template", not git clone.</r>']},
+    {who:'OPS', s:'ok', t:'Removes the clone, recreates the repo with “Use this template”, runs init again', w:{link:{new:''}, tag:{new:'no link'}, ver:{new:'v0.2.0'}},
+     term:['<g>gamma-app created from template ✓</g>','$ node scripts/base-sync/base-sync.mjs init --integration-branch develop','<g>wrote .pod/base.json</g>']},
+   ]},
+ { id:'admin', icon:'👥', title:'Add a new base admin', tag:'ok',
+   desc:'A third person joins the team that maintains the base.',
+   result:['ok','The new admin is a code owner in POD-Base straight away, and in each project after its next sync.'],
+   steps:[
+    {who:'Base admin', s:'info', t:'PR in POD-Base: add the person to baseAdmins (name, email, GitHub login)', w:{pulse:true},
+     term:['.pod/base-manifest.json','  "baseAdmins": [','    …,','<g>+   { "name": "New Admin", "email": "…", "github": "new-admin" }</g>','  ]']},
+    {who:'Base admin', s:'ok', t:'Merged → BASE_CHANGELOG v0.3.0 → a person tags base-v0.3.0', w:{base:'base-v0.3.0'},
+     term:['<g>tag base-v0.3.0 created on main</g>']},
+    {who:'Base admin', s:'ok', t:'Each project syncs → CODEOWNERS regenerated with the new admin', w:{ver:{acme:'v0.3.0'}, hl:'acme'},
+     term:['$ node scripts/base-sync/base-sync.mjs sync --to 0.3.0 --task TASK-060','<g>wrote .github/CODEOWNERS and the project lock in .claude/settings.json</g>','<m>/.claude/rules/  @admin-a @admin-b @new-admin</m>']},
+   ]},
+];
+
+/* ---------------- world state ---------------- */
+const INIT = {base:'base-v0.1.0', ver:{acme:'v0.1.0',beta:'v0.1.0',new:'—'}, lock:{acme:'locked',beta:'locked',new:'—'}, link:{acme:'',beta:'',new:''},
+              tag:{acme:'no link',beta:'no link',new:''}, layers:{ntfs:'',claude:'',ci:'',owners:''}, newOn:false, hl:null, pulse:false};
+const PRESET = { sync:{base:'base-v0.2.0'}, pull:{base:'base-v0.2.0', ver:{acme:'v0.2.0'}}, g0:{base:'base-v0.2.0'}, clone:{base:'base-v0.2.0'}, admin:{base:'base-v0.2.0', ver:{acme:'v0.2.0'}} };
+const copy = o => JSON.parse(JSON.stringify(o));
+const NESTED = ['ver','lock','link','tag','layers'];
+function merge(st, w){
+  if(!w) return st;
+  for(const k of Object.keys(w)){ if(NESTED.includes(k)) Object.assign(st[k], w[k]); else st[k]=w[k]; }
+  return st;
+}
+function stateAt(sc, idx){
+  const st = merge(copy(INIT), copy(PRESET[sc.id]||{}));
+  for(let i=0;i<=idx;i++){ st.pulse=false; merge(st, copy(sc.steps[i].w||{})); }
+  return st;
+}
+
+/* ---------------- DOM helpers (no HTML strings) ---------------- */
+const $ = id => document.getElementById(id);
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text !== undefined) e.textContent = text;
+  return e;
+}
+
+let prevVer = {};
+function render(st){
+  $('baseVer').textContent = st.base;
+  $('baseBox').classList.toggle('pulse', !!st.pulse);
+  for(const p of ['acme','beta','new']){
+    const v = $('v-'+p);
+    if(prevVer[p] && prevVer[p]!==st.ver[p]){ v.classList.add('flash'); setTimeout(()=>v.classList.remove('flash'),700); }
+    v.textContent = st.ver[p]; prevVer[p] = st.ver[p];
+    const k = $('k-'+p);
+    k.textContent = st.lock[p]==='locked' ? '🔒 locked' : st.lock[p]==='open' ? '🔓 update window' : '—';
+    k.style.color = st.lock[p]==='open' ? 'var(--warn)' : '';
+    $('l-'+p).className = 'link ' + (st.link[p]||'');
+    $('t-'+p).textContent = st.tag[p]||'';
+    $('p-'+p).classList.toggle('hl', st.hl===p);
+  }
+  $('p-new').style.opacity = st.newOn ? 1 : .35;
+  for(const L of ['ntfs','claude','ci','owners']) $('L-'+L).className = 'layer ' + (st.layers[L]||'');
+}
+
+/* ---------------- simulator ---------------- */
+let cur = S[0], idx = -1, timer = null;
+
+function termLine(line){
+  const m = line.match(/^<([grymo])>(.*)<\/[grymo]>$/);
+  if(m) return el('div', m[1], m[2]);
+  if(line.startsWith('$') || line.startsWith('PS>') || line.startsWith('>')) return el('div', 'c', line);
+  return el('div', 'o', line);
+}
+
+function buildList(){
+  const list = $('scList');
+  list.replaceChildren();
+  for(const s of S){
+    const b = el('button', 'sc' + (s===cur ? ' on' : ''));
+    const t = el('div', 't');
+    t.append(el('span', null, s.icon), document.createTextNode(s.title));
+    const pill = el('span', 'pill ' + (s.tag==='ok' ? 'p-ok' : 'p-bad'), s.tag==='ok' ? 'works' : 'blocked');
+    pill.style.marginLeft = 'auto';
+    t.append(pill);
+    b.append(t, el('div', 's', s.desc));
+    b.addEventListener('click', () => select(s));
+    list.append(b);
+  }
+}
+
+function select(sc){ stop(); cur = sc; idx = -1; prevVer = {}; buildList(); draw(); }
+
+function draw(){
+  $('scTitle').textContent = cur.icon + ' ' + cur.title;
+  $('scDesc').textContent = cur.desc;
+
+  // timeline
+  const tl = $('timeline');
+  tl.replaceChildren();
+  cur.steps.forEach((s, i) => {
+    const row = el('div', 'step ' + s.s + (i<idx ? ' done' : '') + (i===idx ? ' cur' : ''));
+    row.append(el('div', 'dot'), el('div', 'who', s.who), el('div', null, s.t));
+    row.addEventListener('click', () => { stop(); idx = i; draw(); });
+    tl.append(row);
+  });
+
+  // terminal
+  const term = $('term');
+  term.replaceChildren();
+  const bar = el('div', 'bar'); bar.append(el('i'), el('i'), el('i'));
+  term.append(bar);
+  if(idx < 0) term.append(el('div', 'm', '# Press ▶ Play or Next to start'));
+  cur.steps.slice(0, idx+1).forEach((s, i) => {
+    const hd = el('div', i ? 'hd' : 'm', '# ' + (i+1) + '. ' + s.who);
+    term.append(hd);
+    for(const line of (s.term||[])) term.append(termLine(line));
+  });
+  term.scrollTop = term.scrollHeight;
+  if(idx >= 0) tl.children[idx].scrollIntoView({block:'nearest', behavior:'smooth'});
+
+  // world + controls
+  render(idx < 0 ? merge(copy(INIT), copy(PRESET[cur.id]||{})) : stateAt(cur, idx));
+  $('prog').style.width = ((idx+1)/cur.steps.length*100) + '%';
+  $('stepCount').textContent = Math.max(idx+1, 0) + ' / ' + cur.steps.length;
+  const r = $('result');
+  if(idx === cur.steps.length-1){
+    r.className = 'result show ' + cur.result[0];
+    r.textContent = (cur.result[0]==='ok' ? '✅ ' : '⛔ ') + cur.result[1];
+  } else r.className = 'result';
+  $('bBack').disabled = idx < 0;
+  $('bNext').disabled = idx >= cur.steps.length-1;
+}
+
+function next(){ if(idx < cur.steps.length-1){ idx++; draw(); } if(idx >= cur.steps.length-1) stop(); }
+function stop(){ clearInterval(timer); timer = null; $('bPlay').textContent = '▶ Play'; }
+function play(){
+  if(timer){ stop(); return; }
+  if(idx >= cur.steps.length-1){ idx = -1; prevVer = {}; }
+  $('bPlay').textContent = '⏸ Pause';
+  next();
+  if(idx < cur.steps.length-1) timer = setInterval(next, +$('speed').value);
+}
+function back(){ stop(); if(idx >= 0){ idx--; draw(); } }
+function reset(){ stop(); idx = -1; prevVer = {}; draw(); }
+
+$('bPlay').addEventListener('click', play);
+$('bNext').addEventListener('click', () => { stop(); next(); });
+$('bBack').addEventListener('click', back);
+$('bReset').addEventListener('click', reset);
+$('speed').addEventListener('change', () => { if(timer){ clearInterval(timer); timer = setInterval(next, +$('speed').value); } });
+document.addEventListener('keydown', e => {
+  if(!$('v-sim').classList.contains('on') || e.target.tagName === 'SELECT') return;
+  if(e.key === ' '){ e.preventDefault(); play(); }
+  else if(e.key === 'ArrowRight'){ stop(); next(); }
+  else if(e.key === 'ArrowLeft'){ back(); }
+  else if(e.key === 'r' || e.key === 'R'){ reset(); }
+});
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x===b));
+  document.querySelectorAll('section.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v));
+}));
+
+buildList(); draw();
+</script>
+</body>
+</html>

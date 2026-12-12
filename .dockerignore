@@ -1,0 +1,16 @@
+# Build context is the repo root (docker build --file apps/<app>/Dockerfile .).
+# Keep it small and free of secrets: only manifests and app sources are needed.
+.git
+**/node_modules
+**/dist
+**/coverage
+**/reports
+**/playwright-report
+**/test-results
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.claude
+docs
+apps/mobile

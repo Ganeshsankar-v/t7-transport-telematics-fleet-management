@@ -1,0 +1,36 @@
+# Fails a PR that changes base-owned files (.pod/base-manifest.json -> baseOwned)
+# unless the PR author is a base admin. Make it a required check at repo initialization.
+# In POD-Base itself (no .pod/base.json) it always passes.
+name: base-files-guard
+
+on:
+  pull_request:
+    branches: [main, dev, develop, 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  base-files-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check base-owned files
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        # Run the checker and rules from the TARGET branch, never from the PR,
+        # so a PR cannot weaken the check it is being judged by.
+        run: |
+          if git cat-file -e "$BASE_REF:scripts/base-sync/base-sync.mjs" 2>/dev/null; then
+            git show "$BASE_REF:scripts/base-sync/base-sync.mjs" > "$RUNNER_TEMP/base-sync.mjs"
+          else
+            echo "Target branch has no checker yet (first install); using the PR copy."
+            cp scripts/base-sync/base-sync.mjs "$RUNNER_TEMP/base-sync.mjs"
+          fi
+          node "$RUNNER_TEMP/base-sync.mjs" check --base "$BASE_REF" --author "$PR_AUTHOR"

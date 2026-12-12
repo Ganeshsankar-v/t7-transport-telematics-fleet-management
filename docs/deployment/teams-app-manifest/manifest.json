@@ -1,0 +1,48 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "${TEAMS_APP_ID}",
+  "developer": {
+    "name": "TamilZorous",
+    "websiteUrl": "https://example.com",
+    "privacyUrl": "https://example.com/privacy",
+    "termsOfUseUrl": "https://example.com/terms"
+  },
+  "name": {
+    "short": "AI SDLC Orchestrator",
+    "full": "AI Software Delivery Orchestrator — Teams Approvals"
+  },
+  "description": {
+    "short": "Human approval and notification bot for the AI SDLC Orchestrator.",
+    "full": "Delivers document-review and approval Adaptive Cards to reviewers in Microsoft Teams and routes their decisions (approve, reject, request changes, ask question, hold) back into the AI SDLC Orchestrator workflow. All routing, delivery and the approval state machine are handled by the project's NestJS backend."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#2B5CE6",
+  "bots": [
+    {
+      "botId": "${TEAMS_APP_ID}",
+      "scopes": [
+        "personal",
+        "team",
+        "groupChat"
+      ],
+      "supportsFiles": false,
+      "isNotificationOnly": false
+    }
+  ],
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
+  ],
+  "validDomains": [
+    "${PUBLIC_API_HOST}"
+  ],
+  "webApplicationInfo": {
+    "id": "${TEAMS_APP_ID}",
+    "resource": "https://${PUBLIC_API_HOST}"
+  }
+}

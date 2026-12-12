@@ -1,0 +1,82 @@
+/* Design tokens. Components reference these variables, never raw values. */
+:root {
+  /* Layered navy depths: page < surface < raised. One accent (sky), used
+     sparingly — active nav, primary actions, focus. */
+  --color-bg: #0a101d;
+  --color-surface: #111a2c;
+  --color-surface-muted: #1a2539;
+  --color-border: #28344b;
+  --color-border-strong: #394864;
+  --color-text: #e7edf6;
+  --color-text-muted: #93a3bc;
+  --color-accent: #45b8f5;
+  --color-accent-strong: #76ccf8;
+  --color-accent-contrast: #061423;
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --color-up: #35d399;
+  --color-down: #f47d7d;
+  --color-unknown: #e9b949;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 0.45);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Comfortable touch targets on coarse pointers (44px per WCAG). */
+  --touch-target: 44px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--color-bg);
+  color: var(--color-text);
+  /* Wide content scrolls inside its own container, never the page. */
+  overflow-x: hidden;
+}
+
+/* One visible, consistent keyboard focus everywhere. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Visually hidden, still read by screen readers and reachable by tests. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

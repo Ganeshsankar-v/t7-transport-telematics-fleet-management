@@ -1,0 +1,43 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+secrets/
+
+# Claude Code personal settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Local activity logs — not project config, not shared
+.claude/logs/
+.claude/hooks/audit.log
+.claude/hooks/hook-errors.log
+.claude/hooks/.check-skill-payload-logged
+.claude/current-task
+.claude/current-task-done
+.claude/hooks/task-board-sync.json
+.claude/hooks/md-skill-alert-queue.jsonl*
+.claude/hooks/md-skill-alert.lock
+.claude/hooks/md-skill-alert-deleted.json
+
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.gradle/
+**/build/
+*.iml
+.idea/
+.DS_Store
+
+# Test artifacts
+playwright-report/
+test-results/
+.playwright-mcp/

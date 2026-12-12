@@ -1,0 +1,384 @@
+# Mobile store releases (manual only).
+#   android - signed AAB -> Google Play track (internal / alpha / beta / production with staged rollout)
+#   ios     - signed IPA -> App Store Connect (appears in TestFlight). Submitting for App Store review is a
+#             manual step in App Store Connect after production release approvals.
+# The Play "production" track runs in the "mobile-production" environment (required reviewers); everything
+# else runs in "mobile-testing". Both hold the signing and store secrets (names in the workflows README).
+# Setup and rules: .claude/skills/pipeline-setup/SKILL.md
+# Traces to: base-setup workstream 10 item 10.
+# A release runs only for a commit whose ci-mobile check passed (preflight). Build numbers are independent per
+# platform: run number + ANDROID_BUILD_NUMBER_OFFSET (versionCode) or + IOS_BUILD_NUMBER_OFFSET (build number),
+# so each store's history can be matched. Signing, package / bundle ID and version are checked before upload.
+# Notes: every successful upload produces build notes (testing tracks, TestFlight) or release notes (Play production)
+# from scripts/release-notes/, in the job summary and the artifact. After a successful Play production upload, the
+# tag-release job creates the annotated tag vX.Y.Z on main (only once the release is merged; never moved).
+name: release-mobile
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform
+        type: choice
+        options: [android, ios]
+        required: true
+      version:
+        description: Version name, x.y.z
+        type: string
+        required: true
+      track:
+        description: Google Play track (android only)
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      rollout_fraction:
+        description: Staged rollout fraction for the production track (android only), e.g. 0.1
+        type: string
+        default: '0.1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-mobile-${{ inputs.platform }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      build_number: ${{ steps.number.outputs.build_number }}
+    env:
+      VERSION_NAME: ${{ inputs.version }}
+      PLATFORM: ${{ inputs.platform }}
+      TRACK: ${{ inputs.track }}
+      ROLLOUT: ${{ inputs.rollout_fraction }}
+    steps:
+      - name: Check inputs
+        run: |
+          printf '%s' "$VERSION_NAME" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version must be x.y.z"; exit 1; }
+          if [ "$PLATFORM" = "android" ] && [ "$TRACK" = "production" ]; then
+            printf '%s' "$ROLLOUT" | grep -qE '^0\.[0-9]*[1-9][0-9]*$' || { echo "::error::rollout_fraction must be above 0 and below 1, e.g. 0.1"; exit 1; }
+          fi
+      - name: Check ci-mobile passed for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=ci-mobile" \
+            --jq '[.check_runs[] | .conclusion] | if length == 0 then "none" elif any(. == "success") then "success" elif all(. == "skipped") then "skipped" else "failed" end')
+          case "$result" in
+            success) echo "::notice::ci-mobile passed for $GITHUB_SHA" ;;
+            skipped) echo "::notice::ci-mobile skipped for $GITHUB_SHA (no mobile change since the last checked commit)" ;;
+            *) echo "::error::ci-mobile has not passed for $GITHUB_SHA (result: $result) - release only a commit that passed CI"; exit 1 ;;
+          esac
+      - name: Build number (per platform; always increases)
+        id: number
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          ANDROID_OFFSET: ${{ vars.ANDROID_BUILD_NUMBER_OFFSET }}
+          IOS_OFFSET: ${{ vars.IOS_BUILD_NUMBER_OFFSET }}
+        run: |
+          if [ "$PLATFORM" = "android" ]; then name=ANDROID_BUILD_NUMBER_OFFSET; offset=${ANDROID_OFFSET:-0}
+          else name=IOS_BUILD_NUMBER_OFFSET; offset=${IOS_OFFSET:-0}; fi
+          printf '%s' "$offset" | grep -qE '^[0-9]+$' || { echo "::error::$name must be a whole number"; exit 1; }
+          number=$(( RUN_NUMBER + offset ))
+          [ "$number" -le 2100000000 ] || { echo "::error::build number $number is above Google Play's limit"; exit 1; }
+          echo "build_number=$number" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: android
+    needs: preflight
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.track == 'production' && 'mobile-production' || 'mobile-testing' }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      VERSION_NAME: ${{ inputs.version }}
+      VERSION_CODE: ${{ needs.preflight.outputs.build_number }}
+      TRACK: ${{ inputs.track }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history and tags, for the build / release notes
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version-file: apps/mobile/.java-version
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Decode the upload keystore to the runner's temp folder
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
+      - name: Build the signed release bundle
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "::notice::Android $VERSION_NAME ($VERSION_CODE) -> $TRACK"
+          ./gradlew :androidApp:bundleRelease
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore"
+      - name: Check the bundle is signed with the expected upload certificate
+        env:
+          EXPECTED_SHA256: ${{ vars.ANDROID_UPLOAD_CERT_SHA256 }}
+        run: |
+          aab=androidApp/build/outputs/bundle/release/androidApp-release.aab
+          [ -f "$aab" ] || { echo "::error::$aab not found"; exit 1; }
+          jarsigner -verify -strict "$aab" >/dev/null || { echo "::error::$aab signature does not verify"; exit 1; }
+          [ -n "$EXPECTED_SHA256" ] || { echo "::error::variable ANDROID_UPLOAD_CERT_SHA256 is not set"; exit 1; }
+          actual=$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/ {print $2; exit}')
+          norm() { printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]'; }
+          [ "$(norm "$actual")" = "$(norm "$EXPECTED_SHA256")" ] \
+            || { echo "::error::bundle signed with certificate $actual, expected $EXPECTED_SHA256"; exit 1; }
+          echo "::notice::bundle signed with the expected upload certificate"
+      - name: Upload to Google Play (internal / alpha / beta)
+        if: inputs.track != 'production'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ vars.ANDROID_PACKAGE_NAME }}
+          releaseFiles: apps/mobile/androidApp/build/outputs/bundle/release/androidApp-release.aab
+          track: ${{ inputs.track }}
+          status: completed
+      - name: Upload to Google Play (production, staged rollout)
+        if: inputs.track == 'production'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ vars.ANDROID_PACKAGE_NAME }}
+          releaseFiles: apps/mobile/androidApp/build/outputs/bundle/release/androidApp-release.aab
+          track: production
+          status: inProgress
+          userFraction: ${{ inputs.rollout_fraction }}
+      - name: Build / release notes
+        if: success()
+        continue-on-error: true
+        working-directory: .
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BUILD_NO: ${{ env.VERSION_CODE }}
+        run: |
+          # changes since the previous v* tag (the generator's default)
+          if [ "$TRACK" = production ]; then
+            type=release; file=release-notes.md; env=production
+          else
+            type=build; file=build-notes.md; env=testing
+          fi
+          node scripts/release-notes/generate-release-notes.mjs --type "$type" --to "$GITHUB_SHA" --env "$env" --app mobile \
+            --version "REL-$VERSION_NAME" --image-tag "Android $VERSION_NAME ($BUILD_NO)" --build-id "$BUILD_NO" \
+            --run-url "$RUN_URL" --out "$RUNNER_TEMP/record/$file"
+          { echo ""; cat "$RUNNER_TEMP/record/$file"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the notes
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-mobile-android-notes-${{ github.run_number }}
+          path: ${{ runner.temp }}/record/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Release record
+        if: always()
+        working-directory: .
+        env:
+          OUTCOME: ${{ job.status }}
+          ROLLOUT: ${{ inputs.rollout_fraction }}
+        run: |
+          {
+            echo "### Android release - $OUTCOME"
+            echo "| Field | Value |"; echo "|---|---|"
+            echo "| Version | $VERSION_NAME ($VERSION_CODE) |"
+            echo "| Track | $TRACK$( [ "$TRACK" = production ] && echo " (staged rollout $ROLLOUT)" ) |"
+            echo "| Commit | $GITHUB_SHA |"
+            echo "| Ref | $GITHUB_REF |"
+            echo "| Started by | $GITHUB_ACTOR |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: ios
+    needs: preflight
+    if: inputs.platform == 'ios'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: mobile-testing
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      VERSION_NAME: ${{ inputs.version }}
+      BUILD_NUMBER: ${{ needs.preflight.outputs.build_number }}
+      IOS_SCHEME: ${{ vars.IOS_SCHEME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history and tags, for the build / release notes
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version-file: apps/mobile/.java-version
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Import the distribution certificate
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+        with:
+          p12-file-base64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          p12-password: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      - name: Check a valid Apple Distribution identity is available
+        run: |
+          security find-identity -v -p codesigning | grep -q '"Apple Distribution' \
+            || { echo "::error::no valid Apple Distribution signing identity after import"; exit 1; }
+      - name: Download the App Store provisioning profile
+        uses: apple-actions/download-provisioning-profiles@233aa54e59082c0e8a8cf8b0b02c72dea2422ef9 # v7.1.0
+        with:
+          bundle-id: ${{ vars.IOS_BUNDLE_ID }}
+          profile-type: IOS_APP_STORE
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      - name: Check the provisioning profile (bundle ID and expiry)
+        env:
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ); ok=no
+          for f in "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision; do
+            [ -f "$f" ] || continue
+            security cms -D -i "$f" > "$RUNNER_TEMP/profile.plist" 2>/dev/null || continue
+            appid=$(plutil -extract Entitlements.application-identifier raw -o - "$RUNNER_TEMP/profile.plist" 2>/dev/null || true)
+            expires=$(plutil -extract ExpirationDate raw -o - "$RUNNER_TEMP/profile.plist" 2>/dev/null || true)
+            case "$appid" in *".$IOS_BUNDLE_ID") [ "$expires" \> "$now" ] && ok=yes ;; esac
+          done
+          [ "$ok" = yes ] || { echo "::error::no unexpired App Store profile for $IOS_BUNDLE_ID"; exit 1; }
+          echo "::notice::valid App Store profile found for $IOS_BUNDLE_ID"
+      - name: Archive
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme "$IOS_SCHEME" -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
+      - name: Export the signed IPA
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -exportOptionsPlist iosApp/ExportOptions.plist -exportPath "$RUNNER_TEMP/export"
+          ipa=$(find "$RUNNER_TEMP/export" -name '*.ipa' -maxdepth 1 | head -1)
+          [ -n "$ipa" ] || { echo "::error::no IPA exported"; exit 1; }
+          echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
+          echo "::notice::iOS $VERSION_NAME ($BUILD_NUMBER) exported"
+      - name: Check the IPA (bundle ID, version, build number, signature)
+        env:
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+        run: |
+          rm -rf "$RUNNER_TEMP/ipa" && mkdir -p "$RUNNER_TEMP/ipa" && unzip -q "$IPA_PATH" -d "$RUNNER_TEMP/ipa"
+          app=$(find "$RUNNER_TEMP/ipa/Payload" -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$app" ] || { echo "::error::no .app inside the IPA"; exit 1; }
+          get() { plutil -extract "$1" raw -o - "$app/Info.plist"; }
+          [ "$(get CFBundleIdentifier)" = "$IOS_BUNDLE_ID" ] || { echo "::error::bundle ID $(get CFBundleIdentifier), expected $IOS_BUNDLE_ID"; exit 1; }
+          [ "$(get CFBundleShortVersionString)" = "$VERSION_NAME" ] || { echo "::error::version $(get CFBundleShortVersionString), expected $VERSION_NAME"; exit 1; }
+          [ "$(get CFBundleVersion)" = "$BUILD_NUMBER" ] || { echo "::error::build number $(get CFBundleVersion), expected $BUILD_NUMBER"; exit 1; }
+          codesign --verify --deep --strict "$app" || { echo "::error::app signature does not verify"; exit 1; }
+          echo "::notice::IPA checked: $IOS_BUNDLE_ID $VERSION_NAME ($BUILD_NUMBER), signature valid"
+      - name: Upload to App Store Connect (TestFlight)
+        uses: apple-actions/upload-testflight-build@665328adbecbc3ad929d3da710696d928b8a7ba9 # v5.9.0
+        with:
+          app-path: ${{ env.IPA_PATH }}
+          app-type: ios
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      - name: Build / release notes
+        if: success()
+        continue-on-error: true
+        working-directory: .
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BUILD_NO: ${{ env.BUILD_NUMBER }}
+        run: |
+          # changes since the previous v* tag (the generator's default)
+          if false; then # iOS: TestFlight only; App Store submission is manual
+            type=release; file=release-notes.md; env=production
+          else
+            type=build; file=build-notes.md; env=testing
+          fi
+          node scripts/release-notes/generate-release-notes.mjs --type "$type" --to "$GITHUB_SHA" --env "$env" --app mobile \
+            --version "REL-$VERSION_NAME" --image-tag "iOS $VERSION_NAME ($BUILD_NO)" --build-id "$BUILD_NO" \
+            --run-url "$RUN_URL" --out "$RUNNER_TEMP/record/$file"
+          { echo ""; cat "$RUNNER_TEMP/record/$file"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the notes
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-mobile-ios-notes-${{ github.run_number }}
+          path: ${{ runner.temp }}/record/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Release record
+        if: always()
+        working-directory: .
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "### iOS release - $OUTCOME"
+            echo "| Field | Value |"; echo "|---|---|"
+            echo "| Version | $VERSION_NAME ($BUILD_NUMBER) |"
+            echo "| Destination | App Store Connect / TestFlight (App Store review submission is manual, after release approvals) |"
+            echo "| Commit | $GITHUB_SHA |"
+            echo "| Ref | $GITHUB_REF |"
+            echo "| Started by | $GITHUB_ACTOR |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------- release tag: after a successful Play production upload of x.y.z ----------
+  # Same rules as deploy-aws.yml tag-release: tag vX.Y.Z on the main commit that merged the release, only once merged,
+  # never moved. Needs the workflow identity as a bypass actor on the v* tag ruleset (pipeline-setup).
+  tag-release:
+    name: tag release (v${{ inputs.version }})
+    needs: android
+    if: inputs.platform == 'android' && inputs.track == 'production' && needs.android.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the vX.Y.Z tag - this job only
+    env:
+      VERSION: REL-${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true # needed to push the tag; this job only
+
+      - name: Tag message from the release notes summary
+        continue-on-error: true
+        run: |
+          node scripts/release-notes/generate-release-notes.mjs --summary --type release --version "$VERSION" \
+            --to "$GITHUB_SHA" --env production --app mobile > "$RUNNER_TEMP/tag-message.txt"
+
+      - name: Create the release tag on main
+        id: tag
+        run: bash scripts/release-notes/tag-release.sh "$VERSION" "$GITHUB_SHA" "$GITHUB_REF" "$RUNNER_TEMP/tag-message.txt"
+
+      - name: Tag record
+        if: always()
+        env:
+          OUTCOME: ${{ steps.tag.outcome }}
+          TAG_NAME: ${{ steps.tag.outputs.tag }}
+          TAG_COMMIT: ${{ steps.tag.outputs.tag_commit }}
+        run: |
+          {
+            echo "### Release tag for $VERSION - $OUTCOME"
+            echo "| Field | Value |"; echo "|---|---|"
+            echo "| Tag | ${TAG_NAME:-not created (already present, or see the error above)} |"
+            echo "| Main commit | ${TAG_COMMIT:-n/a} |"
+            echo "| Released from | $GITHUB_REF @ $GITHUB_SHA |"
+          } >> "$GITHUB_STEP_SUMMARY"
